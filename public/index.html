@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kantor Bersama</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#10243e">
+<link rel="icon" href="/icon.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f3f5f8;color:#17233a}
+header{background:#10243e;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:18px}.small{font-size:13px;opacity:.85}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px;background:#fff;border-bottom:1px solid #dde3ec;position:sticky;top:53px;z-index:4}
+nav button{white-space:nowrap;border:1px solid #ccd4e2;background:#fff;border-radius:999px;padding:8px 13px;cursor:pointer}
+nav button.on{background:#f5a623;border-color:#f5a623;font-weight:700}
+main{max-width:980px;margin:auto;padding:16px}
+.card{background:#fff;border:1px solid #e1e6ef;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(16,36,62,.06)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{font-size:28px;font-weight:800}.label{color:#64748f;font-size:13px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #ccd4e2;border-radius:10px;margin:5px 0 11px;font:inherit}
+button.act{background:#10243e;color:#fff;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;font-weight:700}
+button.gold{background:#f5a623;color:#17233a}button.ghost{background:#eef1f6;color:#17233a}
+button.danger{background:#fdecec;color:#b42318}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 6px;border-bottom:1px solid #edf0f5;text-align:left;vertical-align:top}
+.badge{display:inline-block;background:#eef3ff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}
+.err{background:#fdecec;color:#b42318;padding:11px;border-radius:10px;margin-bottom:12px}
+.ok{background:#e7f7ec;color:#137333;padding:11px;border-radius:10px;margin-bottom:12px}
+pre{white-space:pre-wrap;background:#f8fafc;border:1px solid #e1e6ef;border-radius:10px;padding:14px}
+.auth{max-width:430px;margin:36px auto;padding:16px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{flex:1;padding:11px;border-radius:10px;border:1px solid #ccd4e2;background:#fff;cursor:pointer}.tabs button.on{background:#10243e;color:#fff;font-weight:700}
+@media(max-width:640px){main{padding:12px}table{font-size:13px}}
+</style></head><body>
+<div id="app">Memuat…</div>
+<script>
+const $=s=>document.querySelector(s);
+let me=null,office=null,view='dashboard',users=[];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
+async function api(path,opt={}){
+  const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||'Gagal');
+  return d;
+}
+const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
+function msg(t,ok){const e=$('#msg');if(e){e.className=ok?'ok':'err';e.textContent=t;}}
+async function boot(){
+  const st=await api('/api/status');office=st.office;
+  if(st.needsSetup)return authView('setup');
+  try{const d=await api('/api/me');me=d.user;office=d.office;users=await api('/api/users');shell();show();}
+  catch{authView('login');}
+}
+function authView(tab){
+  $('#app').innerHTML=`<div class="auth"><div class="card">
+  <h1>🏢 Kantor Bersama</h1><p class="label">Kantor online pemilik dan pegawai: absensi, tugas, jadwal, keuangan, dan dokumen.</p>
+  <div id="msg"></div>
+  <div class="tabs">
+    <button class="${tab==='login'?'on':''}" onclick="authView('login')">Masuk</button>
+    <button class="${tab==='register'?'on':''}" onclick="authView('register')">Daftar Pegawai</button>
+    ${tab==='setup'?'<button class="on">Buat Kantor</button>':''}
+  </div>
+  ${tab==='setup'?`<label>Nama kantor<input id="officeName" placeholder="cth. PT Maju Bersama"></label>
+    <div class="row"><label>Jam masuk<input id="workStart" type="time" value="08:00"></label>
+    <label>Jam pulang<input id="workEnd" type="time" value="17:00"></label></div>`:''}
+  ${tab!=='login'?'<label>Nama lengkap<input id="name" autocomplete="name"></label>':''}
+  ${tab==='register'?'<label>Kode undangan dari pemilik<input id="inviteCode" placeholder="cth. KB-1A2B3C" style="text-transform:uppercase"></label>':''}
+  <label>Email<input id="email" type="email" autocomplete="email"></label>
+  <label>Kata sandi<input id="password" type="password" autocomplete="${tab==='login'?'current-password':'new-password'}"></label>
+  <button class="act gold" style="width:100%" onclick="doAuth('${tab}')">${tab==='setup'?'Buat Kantor & Jadi Pemilik':tab==='register'?'Daftar Jadi Pegawai':'Masuk'}</button>
+  ${tab==='register'?'<p class="label">Kode undangan dibuat pemilik di menu Pegawai. Satu kode hanya untuk satu pegawai.</p>':''}
+  </div></div>`;
+}
+async function doAuth(tab){
+  try{
+    const b={email:$('#email').value,password:$('#password').value};
+    if(tab!=='login')b.name=$('#name').value;
+    if(tab==='setup'){b.officeName=$('#officeName').value;b.workStart=$('#workStart').value;b.workEnd=$('#workEnd').value;}
+    if(tab==='register')b.inviteCode=$('#inviteCode').value;
+    const d=await post('/api/'+tab,b);me=d.user;office=d.office;users=await api('/api/users');shell();show();
+  }catch(e){msg(e.message);}
+}
+const MENUS=[['dashboard','Dashboard'],['absensi','Absensi'],['pegawai','Pegawai'],['tugas','Tugas'],['jadwal','Jadwal'],['keuangan','Keuangan'],['invoice','Invoice'],['inventaris','Inventaris'],['pelanggan','Pelanggan'],['dokumen','Dokumen AI'],['asisten','Asisten']];
+function shell(){
+  const menus=MENUS.filter(([k])=>me.role==='admin'||!['keuangan','invoice'].includes(k));
+  $('#app').innerHTML=`<header><div><b>🏢 ${esc(office?office.name:'Kantor Bersama')}</b><div class="small">${esc(me.name)} · ${me.role==='admin'?'Pemilik/Admin':esc(me.position||'Pegawai')}</div></div>
+  <button class="act gold" onclick="logout()">Keluar</button></header>
+  <nav>${menus.map(([k,l])=>`<button data-v="${k}" onclick="go('${k}')">${l}</button>`).join('')}</nav>
+  <main><div id="msg"></div><div id="content"></div></main>`;
+}
+function go(v){view=v;show();}
+async function logout(){await post('/api/logout',{});me=null;authView('login');}
+function mark(){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));}
+async function show(){mark();const c=$('#content');c.innerHTML='Memuat…';
+  try{await VIEWS[view](c);}catch(e){c.innerHTML=`<div class="err">${esc(e.message)}</div>`;}
+}
+const table=(heads,rows)=>rows.length?`<div style="overflow-x:auto"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.join('')}</table></div>`:'<p class="label">Belum ada data.</p>';
+const delBtn=(coll,id)=>me.role==='admin'?`<button class="act danger" onclick="delItem('${coll}','${id}')">Hapus</button>`:'';
+async function delItem(coll,id){if(confirm('Hapus data ini?')){await api(`/api/${coll}/${id}`,{method:'DELETE'});show();}}
+function formData(ids){const o={};for(const i of ids)o[i]=$('#f_'+i).value;return o;}
+
+const VIEWS={
+async dashboard(c){
+  const s=await api('/api/dashboard');const ai=await api('/api/ai/summary');
+  c.innerHTML=`<div class="grid">
+   ${[['Hadir hari ini',s.presentToday],['Izin/sakit/cuti',s.leaveToday],['Tugas terbuka',s.tasksOpen],['Tugas terlambat',s.tasksLate],['Jadwal hari ini',s.eventsToday],['Pegawai',s.employees],['Pelanggan',s.customers],['Stok menipis',s.lowStock]].map(([l,v])=>`<div class="card"><div class="label">${l}</div><div class="stat">${v}</div></div>`).join('')}
+   ${me.role==='admin'?`<div class="card"><div class="label">Saldo kas</div><div class="stat">${rp(s.balance)}</div><div class="label">Invoice belum lunas: ${s.invoicesUnpaid}</div></div>`:''}
+  </div><div class="card"><h3>🤖 Ringkasan Asisten</h3><p>${esc(ai.text)}</p>
+  <div class="row"><button class="act gold" onclick="go('absensi')">Absensi Sekarang</button>
+  <button class="act ghost" onclick="installHelp()">Pasang di HP</button></div><div id="install"></div></div>`;
+},
+async absensi(c){
+  const rows=await api('/api/attendance');
+  c.innerHTML=`<div class="card"><h3>Absensi Hari Ini</h3>
+  <div class="row"><button class="act gold" onclick="absen('masuk')">✅ Absen Masuk</button>
+  <button class="act" onclick="absen('pulang')">🏠 Absen Pulang</button></div>
+  <label style="display:block;margin-top:12px">Keterangan izin/sakit/cuti<input id="note" placeholder="cth. keperluan keluarga"></label>
+  <div class="row">${['izin','sakit','cuti'].map(x=>`<button class="act ghost" onclick="absen('${x}')">${x[0].toUpperCase()+x.slice(1)}</button>`).join('')}</div></div>
+  <div class="card"><h3>${me.role==='admin'?'Rekap Semua Pegawai':'Riwayat Absensi Saya'}</h3>
+  ${table(['Tanggal','Nama','Status','Masuk','Pulang','Keterangan'],rows.map(a=>`<tr><td>${esc(a.date)}</td><td>${esc(a.userName)}</td><td><span class="badge">${esc(a.status)}</span></td><td>${esc(a.checkIn||'-')}</td><td>${esc(a.checkOut||'-')}</td><td>${esc(a.note||'')}</td></tr>`))}</div>`;
+},
+async pegawai(c){
+  users=await api('/api/users');
+  let inviteHtml='';
+  if(me.role==='admin'){
+    const inv=await api('/api/invites');
+    inviteHtml=`<div class="card"><h3>✉️ Undang Pegawai</h3>
+    <p class="label">Buat kode undangan, kirim ke pegawai lewat WhatsApp. Pegawai membuka link aplikasi ini, memilih “Daftar Pegawai”, lalu memasukkan kode tersebut.</p>
+    <div class="row"><input id="invPos" placeholder="Jabatan, cth. Admin"><button class="act gold" onclick="makeInvite()">Buat Kode Undangan</button></div>
+    ${table(['Kode','Jabatan','Status'],inv.map(i=>`<tr><td><b>${esc(i.code)}</b></td><td>${esc(i.position)}</td><td>${i.usedBy?'Sudah dipakai':'Belum dipakai'}</td></tr>`))}</div>`;
+  }
+  c.innerHTML=inviteHtml+`<div class="card"><h3>Data Pegawai</h3>
+  ${table(['Nama','Email','Jabatan','Peran'],users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.position)}</td><td><span class="badge">${u.role==='admin'?'Pemilik':'Pegawai'}</span></td></tr>`))}</div>
+  ${me.role==='admin'?`<div class="card"><h3>Cadangan Data</h3><p class="label">Unduh cadangan secara berkala, terutama di hosting gratis.</p>
+  <a href="/api/backup"><button class="act">⬇️ Unduh Cadangan JSON</button></a></div>`:''}`;
+},
+async tugas(c){
+  const rows=await api('/api/tasks');users=await api('/api/users');
+  c.innerHTML=`${me.role==='admin'?`<div class="card"><h3>Buat Tugas</h3>
+   <label>Judul<input id="f_title"></label><label>Keterangan<textarea id="f_desc"></textarea></label>
+   <div class="row"><label>Ditugaskan ke<select id="f_assigneeId">${users.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+   <label>Deadline<input id="f_deadline" type="date"></label>
+   <label>Prioritas<select id="f_priority"><option>biasa</option><option>penting</option><option>mendesak</option></select></label></div>
+   <button class="act gold" onclick="addTask()">Simpan Tugas</button></div>`:''}
+  <div class="card"><h3>Daftar Tugas</h3>
+  ${table(['Tugas','Penanggung jawab','Deadline','Prioritas','Status',''],rows.map(t=>{const u=users.find(x=>x.id===t.assigneeId);
+   return `<tr><td><b>${esc(t.title)}</b><br><span class="label">${esc(t.desc||'')}</span></td><td>${esc(u?u.name:'-')}</td><td>${esc(t.deadline||'-')}</td><td>${esc(t.priority||'biasa')}</td>
+   <td><select onchange="taskStatus('${t.id}',this.value)">${['belum','proses','selesai'].map(s=>`<option ${t.status===s?'selected':''}>${s}</option>`).join('')}</select></td>
+   <td>${delBtn('tasks',t.id)}</td></tr>`;}))}</div>`;
+},
+async jadwal(c){
+  const rows=await api('/api/events');
+  c.innerHTML=`${me.role==='admin'?`<div class="card"><h3>Buat Jadwal/Rapat</h3>
+   <label>Judul<input id="f_title"></label><div class="row"><label>Tanggal<input id="f_date" type="date"></label>
+   <label>Jam<input id="f_time" type="time"></label><label>Tempat<input id="f_place"></label></div>
+   <label>Catatan<textarea id="f_note"></textarea></label>
+   <button class="act gold" onclick="addItem('events',['title','date','time','place','note'])">Simpan Jadwal</button></div>`:''}
+  <div class="card"><h3>Jadwal & Rapat</h3>
+  ${table(['Tanggal','Jam','Judul','Tempat','Catatan',''],rows.map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(e.time)}</td><td><b>${esc(e.title)}</b></td><td>${esc(e.place)}</td><td>${esc(e.note)}</td><td>${delBtn('events',e.id)}</td></tr>`))}</div>`;
+},
+async keuangan(c){
+  const rows=await api('/api/transactions');
+  const bal=rows.reduce((s,x)=>s+(x.type==='masuk'?+x.amount:-+x.amount),0);
+  c.innerHTML=`<div class="card"><div class="label">Saldo kas</div><div class="stat">${rp(bal)}</div></div>
+  <div class="card"><h3>Catat Transaksi</h3><div class="row">
+   <label>Jenis<select id="f_type"><option value="masuk">Pemasukan</option><option value="keluar">Pengeluaran</option></select></label>
+   <label>Jumlah (Rp)<input id="f_amount" type="number" min="0"></label>
+   <label>Tanggal<input id="f_date" type="date"></label></div>
+   <label>Keterangan<input id="f_note"></label>
+   <button class="act gold" onclick="addItem('transactions',['type','amount','date','note'])">Simpan</button></div>
+  <div class="card"><h3>Riwayat</h3>${table(['Tanggal','Jenis','Jumlah','Keterangan',''],rows.map(x=>`<tr><td>${esc(x.date)}</td><td>${x.type==='masuk'?'Masuk':'Keluar'}</td><td>${rp(x.amount)}</td><td>${esc(x.note)}</td><td>${delBtn('transactions',x.id)}</td></tr>`))}</div>`;
+},
+async invoice(c){
+  const rows=await api('/api/invoices');
+  c.innerHTML=`<div class="card"><h3>Buat Invoice</h3>
+   <div class="row"><label>Pelanggan<input id="f_customer"></label><label>Jumlah (Rp)<input id="f_amount" type="number" min="0"></label>
+   <label>Jatuh tempo<input id="f_due" type="date"></label></div>
+   <label>Keterangan<input id="f_note"></label>
+   <button class="act gold" onclick="addInvoice()">Simpan Invoice</button></div>
+  <div class="card"><h3>Daftar Invoice</h3>
+  ${table(['Pelanggan','Jumlah','Jatuh tempo','Status',''],rows.map(i=>`<tr><td><b>${esc(i.customer)}</b><br><span class="label">${esc(i.note||'')}</span></td><td>${rp(i.amount)}</td><td>${esc(i.due)}</td>
+   <td><select onchange="patchItem('invoices','${i.id}',{status:this.value})">${['belum lunas','lunas'].map(s=>`<option ${i.status===s?'selected':''}>${s}</option>`).join('')}</select></td>
+   <td><button class="act ghost" onclick="copyInvoice('${esc(i.customer)}','${i.amount}','${esc(i.due)}')">Salin WA</button> ${delBtn('invoices',i.id)}</td></tr>`))}</div>`;
+},
+async inventaris(c){
+  const rows=await api('/api/inventory');
+  c.innerHTML=`${me.role==='admin'?`<div class="card"><h3>Tambah Barang</h3><div class="row">
+   <label>Nama barang<input id="f_name"></label><label>Stok<input id="f_stock" type="number" min="0"></label>
+   <label>Stok minimum<input id="f_minStock" type="number" min="0" value="5"></label><label>Satuan<input id="f_unit" placeholder="pcs/box"></label></div>
+   <button class="act gold" onclick="addItem('inventory',['name','stock','minStock','unit'])">Simpan Barang</button></div>`:''}
+  <div class="card"><h3>Inventaris</h3>
+  ${table(['Barang','Stok','Minimum','Status',''],rows.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.stock)} ${esc(i.unit||'')}</td><td>${esc(i.minStock)}</td>
+   <td>${(+i.stock<=(+i.minStock||0))?'<span class="badge">⚠️ Menipis</span>':'<span class="badge">Aman</span>'}</td><td>${delBtn('inventory',i.id)}</td></tr>`))}</div>`;
+},
+async pelanggan(c){
+  const rows=await api('/api/customers');
+  c.innerHTML=`${me.role==='admin'?`<div class="card"><h3>Tambah Pelanggan</h3><div class="row">
+   <label>Nama<input id="f_name"></label><label>Telepon/WA<input id="f_phone"></label></div>
+   <label>Catatan / tindak lanjut<textarea id="f_note"></textarea></label>
+   <button class="act gold" onclick="addItem('customers',['name','phone','note'])">Simpan Pelanggan</button></div>`:''}
+  <div class="card"><h3>Data Pelanggan</h3>
+  ${table(['Nama','Telepon','Catatan',''],rows.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.phone)}</td><td>${esc(x.note)}</td><td>${delBtn('customers',x.id)}</td></tr>`))}</div>`;
+},
+async dokumen(c){
+  const rows=await api('/api/documents');
+  c.innerHTML=`<div class="card"><h3>🤖 Dokumen AI (Template Pintar)</h3>
+   <p class="label">Surat, pengumuman, email, notulen, dan proposal dibuat otomatis dari isianmu, tanpa API key.</p>
+   <div class="row"><label>Jenis<select id="d_type"><option value="surat">Surat resmi</option><option value="pengumuman">Pengumuman</option>
+   <option value="email">Email</option><option value="notulen">Notulen rapat</option><option value="proposal">Proposal</option></select></label>
+   <label>Judul/Perihal<input id="d_subject"></label></div>
+   <div class="row"><label>Kepada/Peserta<input id="d_to"></label><label>Dari<input id="d_from" value="${esc(me.name)}"></label></div>
+   <label>Isi utama<textarea id="d_body" rows="4" placeholder="Tulis poin utamanya, nanti dirapikan jadi dokumen"></textarea></label>
+   <label>Tindak lanjut (notulen)<input id="d_followUp"></label>
+   <button class="act gold" onclick="makeDoc()">Buat Dokumen</button><div id="docOut"></div></div>
+  <div class="card"><h3>Dokumen Tersimpan</h3>
+  ${rows.length?rows.map(d=>`<details><summary><b>${esc(d.title)}</b> <span class="badge">${esc(d.type)}</span> <span class="label">${esc(d.createdBy||'')}</span></summary><pre>${esc(d.content)}</pre></details>`).join(''):'<p class="label">Belum ada dokumen.</p>'}</div>`;
+},
+async asisten(c){
+  const ai=await api('/api/ai/summary');
+  c.innerHTML=`<div class="card"><h3>🤖 Asisten Kantor</h3><p>${esc(ai.text)}</p>
+  <div class="row"><button class="act gold" onclick="go('dokumen')">Buat Dokumen</button>
+  <button class="act ghost" onclick="go('tugas')">Lihat Tugas</button>
+  <button class="act ghost" onclick="show()">Perbarui Ringkasan</button></div></div>`;
+}};
+async function absen(action){
+  try{await post('/api/attendance/action',{action,note:($('#note')||{}).value||''});msg('Absensi tercatat: '+action,true);setTimeout(show,600);}
+  catch(e){msg(e.message);}
+}
+async function makeInvite(){
+  try{const i=await post('/api/invites',{position:$('#invPos').value||'Pegawai'});
+  msg('Kode undangan: '+i.code+' — kirim ke pegawai lewat WhatsApp.',true);setTimeout(show,1200);}
+  catch(e){msg(e.message);}
+}
+async function addTask(){
+  const b=formData(['title','desc','assigneeId','deadline','priority']);b.status='belum';
+  try{await post('/api/tasks',b);show();}catch(e){msg(e.message);}
+}
+async function taskStatus(id,status){
+  try{await api('/api/tasks/'+id,{method:'PATCH',body:JSON.stringify({status})});msg('Status tugas diperbarui.',true);}
+  catch(e){msg(e.message);show();}
+}
+async function addItem(coll,ids){
+  try{await post('/api/'+coll,formData(ids));show();}catch(e){msg(e.message);}
+}
+async function patchItem(coll,id,b){
+  try{await api(`/api/${coll}/${id}`,{method:'PATCH',body:JSON.stringify(b)});msg('Tersimpan.',true);}
+  catch(e){msg(e.message);}
+}
+async function addInvoice(){
+  const b=formData(['customer','amount','due','note']);b.status='belum lunas';
+  try{await post('/api/invoices',b);show();}catch(e){msg(e.message);}
+}
+function copyInvoice(customer,amount,due){
+  const text=`Halo ${customer}, berikut tagihan dari ${office?office.name:'kantor kami'} sebesar ${rp(amount)}, jatuh tempo ${due}. Terima kasih.`;
+  navigator.clipboard&&navigator.clipboard.writeText(text);msg('Teks invoice disalin, siap ditempel ke WhatsApp.',true);
+}
+async function makeDoc(){
+  try{const d=await post('/api/ai/document',{type:$('#d_type').value,subject:$('#d_subject').value,to:$('#d_to').value,from:$('#d_from').value,body:$('#d_body').value,followUp:$('#d_followUp').value});
+  $('#docOut').innerHTML=`<pre>${esc(d.content)}</pre><button class="act" onclick="navigator.clipboard.writeText(document.querySelector('#docOut pre').textContent);msg('Dokumen disalin.',true)">Salin Dokumen</button>`;}
+  catch(e){msg(e.message);}
+}
+function installHelp(){
+  $('#install').innerHTML=`<div class="ok"><b>Android (Chrome):</b> ketuk menu ⋮ di kanan atas → “Tambahkan ke layar utama” / “Instal aplikasi”.<br>
+  <b>iPhone (Safari):</b> ketuk tombol Bagikan → “Tambahkan ke Layar Utama”.</div>`;
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+boot();
+</script></body></html>

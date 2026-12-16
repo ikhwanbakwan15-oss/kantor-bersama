@@ -1,0 +1,9 @@
+{
+  "name": "Kantor Bersama",
+  "short_name": "Kantor AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10243e",
+  "theme_color": "#10243e",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
