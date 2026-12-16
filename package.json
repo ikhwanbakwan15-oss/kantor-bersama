@@ -1,0 +1,8 @@
+{
+  "name": "kantor-bersama",
+  "version": "1.0.0",
+  "description": "Aplikasi kantor bersama multi-pengguna: pemilik dan pegawai, absensi, tugas, jadwal, keuangan, invoice, inventaris, pelanggan, dokumen AI template.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
